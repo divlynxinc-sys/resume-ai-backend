@@ -2,6 +2,7 @@ import random
 import time
 from datetime import datetime, timezone
 from typing import List, Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status, Body
 from sqlalchemy.exc import IntegrityError
@@ -34,13 +35,22 @@ def _default_content() -> dict:
 CREATE_ATTEMPTS = 25
 
 
-def _insert_resume(db: Session, user_id: int, **fields) -> Resume:
+def _insert_resume(db: Session, user_id: int, *, import_request_id: UUID | None = None, **fields) -> Resume:
     """Insert a resume under the user's next local id, safe against parallel creates."""
     now = datetime.now(timezone.utc)
     for attempt in range(CREATE_ATTEMPTS):
         # Postgres: queue this user's creates behind one row lock. NO KEY UPDATE keeps
         # inserts that only reference the user (sessions, usage events) unblocked.
         db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).first()
+        if import_request_id is not None:
+            prior = db.query(Resume).filter(
+                Resume.user_id == user_id, Resume.import_request_id == import_request_id,
+            ).first()
+            if prior is not None:
+                if prior.is_deleted:
+                    raise HTTPException(409, detail="This imported resume was deleted. Start a new import.")
+                return prior
+            fields["import_request_id"] = import_request_id
         last = db.query(func.coalesce(func.max(Resume.user_resume_id), 0)).filter(Resume.user_id == user_id).scalar() or 0
         instance = Resume(user_id=user_id, user_resume_id=last + 1, status="draft", created_at=now, updated_at=now, **fields)
         db.add(instance)
@@ -64,8 +74,16 @@ def create_resume(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(Roles.user, Roles.admin)),
 ):
+    if payload.import_request_id is not None and payload.content is None:
+        raise HTTPException(400, detail="Provide the reviewed resume content.")
     content = payload.content.model_dump() if payload.content else (_default_content() if mode == "scratch" else {})
-    instance = _insert_resume(db, user.id, title=payload.title, template_id=payload.template_id, content=content)
+    instance = _insert_resume(
+        db, user.id,
+        title=payload.title,
+        template_id=payload.template_id,
+        content=content,
+        import_request_id=payload.import_request_id,
+    )
     return ResumeDetail(
         id=instance.user_resume_id,
         title=instance.title,
@@ -81,12 +99,13 @@ def create_resume(
 def parse_upload_preview(
     request: Request,
     file: UploadFile = File(...),
+    include_review: bool = Query(default=False),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(Roles.user, Roles.admin)),
 ):
     """Parse uploaded PDF/DOCX and return extracted content (preview only, no save)."""
     db.rollback()
-    return parse_resume_upload(file, request)
+    return parse_resume_upload(file, request, include_review=include_review)
 
 
 @router.post("/from-upload", response_model=ResumeDetail, status_code=status.HTTP_201_CREATED)
@@ -214,6 +233,19 @@ def build_resume_from_upload(
             existing[key] = combined[:100]
         elif key == "summary" and parsed[key]:
             existing[key] = parsed[key] if not (existing.get(key)) else existing[key]
+
+    parsed_custom = parsed.get("custom") or {}
+    stored_custom = existing.get("custom")
+    current_custom = dict(stored_custom) if isinstance(stored_custom, dict) else {}
+    parsed_sections = parsed_custom.get("sections") or []
+    parsed_projects = parsed_custom.get("projects") or []
+    if parsed_sections or parsed_projects:
+        for name, incoming in (("sections", parsed_sections), ("projects", parsed_projects)):
+            stored = current_custom.get(name)
+            values = list(stored) if isinstance(stored, list) else []
+            values.extend(item for item in incoming if item not in values)
+            current_custom[name] = values
+        existing["custom"] = current_custom
 
     r.content = existing
     r.updated_at = datetime.now(timezone.utc)
