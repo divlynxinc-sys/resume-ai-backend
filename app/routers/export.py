@@ -16,11 +16,14 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.core.security import get_current_user
+from app.database.connection import get_db
 from app.models.user import User
 from app.utils.pdf_renderer import render_html_to_pdf, PdfRenderError
 from app.utils.docx_builder import build_resume_docx
+from app.utils.export_rate_limit import enforce_export_rate_limit
 
 router = APIRouter(prefix="/resumes/export", tags=["Resume Export"])
 
@@ -50,7 +53,8 @@ class DocxExportRequest(BaseModel):
 
 
 @router.post("/pdf")
-def export_pdf(payload: PdfExportRequest, user: User = Depends(get_current_user)):
+def export_pdf(payload: PdfExportRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    enforce_export_rate_limit(db, user, "resume_export_pdf")
     try:
         pdf_bytes = render_html_to_pdf(payload.html)
     except PdfRenderError as exc:
@@ -67,7 +71,8 @@ def export_pdf(payload: PdfExportRequest, user: User = Depends(get_current_user)
 
 
 @router.post("/docx")
-def export_docx(payload: DocxExportRequest, user: User = Depends(get_current_user)):
+def export_docx(payload: DocxExportRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    enforce_export_rate_limit(db, user, "resume_export_docx")
     try:
         docx_bytes = build_resume_docx(payload.content)
     except Exception as exc:  # noqa: BLE001
