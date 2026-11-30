@@ -43,7 +43,14 @@ def _pdf_column_divider(page) -> float | None:
         right_rows = {round(word["top"] / 4) for word in right}
         if min(len(left_rows), len(right_rows)) < 5:
             continue
-        if len(left_rows & right_rows) < 3:
+        # A short sidebar legitimately runs out of rows long before a dense
+        # main column does (e.g. a five-line Contact block beside a two-page
+        # Experience section), so the two columns can share very few or no
+        # rows even though the split is genuine. A zero-crossing split across
+        # every word on the page is already strong evidence by itself; only
+        # fall back to the row-overlap guard against false positives when
+        # some words actually straddle the candidate point.
+        if crossings and len(left_rows & right_rows) < 3:
             continue
         options.append((crossings, abs(point - page.width * 0.4), point))
     return min(options)[2] if options else None

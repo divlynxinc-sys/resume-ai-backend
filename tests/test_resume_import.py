@@ -76,3 +76,53 @@ def test_table_contents_and_unassigned_sections_appear_in_review():
     assert review["content"]["skills"] == ["C++", "C#"]
     assert {"section": "other", "text": "Fixture Credential"} in review["unassigned"]
     assert "Fixture Credential" in review["source_text"]
+
+
+def test_column_divider_found_when_sidebar_is_much_shorter_than_main_column():
+    from app.utils.resume_layout import _pdf_column_divider
+
+    class FakePage:
+        width = 600
+        height = 800
+
+        def extract_words(self):
+            words = []
+            # Sparse sidebar (e.g. Contact/Skills block): a handful of rows,
+            # a couple of words each, at row heights that don't line up with
+            # the main column's rows.
+            for row in range(7):
+                top = 150 + row * 23
+                words.append({"x0": 10, "x1": 60, "top": top})
+                words.append({"x0": 65, "x1": 100, "top": top})
+            # Dense main column, right of x=200, extending well past where
+            # the sidebar's content ends -- the two columns barely share any
+            # rows even though the split is genuine.
+            for row in range(20):
+                top = 150 + row * 17
+                for word in range(4):
+                    words.append({"x0": 200 + word * 40, "x1": 230 + word * 40, "top": top})
+            return words
+
+    assert _pdf_column_divider(FakePage()) is not None
+
+
+def test_column_divider_not_found_for_a_genuine_single_column_page():
+    from app.utils.resume_layout import _pdf_column_divider
+
+    class FakePage:
+        width = 600
+        height = 800
+
+        def extract_words(self):
+            # A normal single-column resume: most words start near the left
+            # margin, with an occasional right-aligned date on its own row.
+            # This must not be mistaken for a two-column layout.
+            words = []
+            for row in range(20):
+                top = 20 + row * 20
+                words.append({"x0": 10, "x1": 180, "top": top})
+            words.append({"x0": 480, "x1": 540, "top": 20})
+            words.append({"x0": 480, "x1": 540, "top": 60})
+            return words
+
+    assert _pdf_column_divider(FakePage()) is None
