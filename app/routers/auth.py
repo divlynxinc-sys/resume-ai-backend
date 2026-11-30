@@ -26,6 +26,13 @@ from app.schemas.user_schema import (
     UserPublic,
 )
 from app.utils.auth_utils import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
+
+# A constant hash to compare against when the account doesn't exist or has no
+# password set (Google-only accounts), so that branch costs the same bcrypt
+# work as a real password check -- otherwise a failed login for an unknown
+# email returns in ~5ms while a wrong password for a real account takes
+# ~185ms, letting an attacker enumerate registered emails by timing alone.
+_DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
 from app.utils.email_utils import send_otp_email, send_password_changed_email, send_password_reset_email
 from app.utils.turnstile import verify_turnstile
 
@@ -146,9 +153,9 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
     )
     email_normalized = payload.email.lower()
     user = db.query(User).filter(User.email == email_normalized, User.is_deleted == False).first()  # noqa: E712
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-    if not user.password_hash or not verify_password(payload.password, user.password_hash):
+    password_hash = user.password_hash if user and user.password_hash else _DUMMY_PASSWORD_HASH
+    password_ok = verify_password(payload.password, password_hash)
+    if not user or not user.password_hash or not password_ok:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     token_version = int(user.token_version or 1)
     user_id = str(user.id)
