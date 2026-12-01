@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status, Body
 from sqlalchemy.orm import Session
@@ -176,9 +176,9 @@ def get_resume(resume_id: int, db: Session = Depends(get_db), user: User = Depen
 def update_resume(
     resume_id: int,
     payload: ResumeUpdate,
-    base_updated_at: Optional[datetime] = Query(default=None, description="As on the content PATCH"),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    base_updated_at: Annotated[Optional[datetime], Query(description="As on the content PATCH")] = None,
 ):
     r = _get_current_resume(db, user.id, resume_id, base_updated_at)
     if payload.title is not None:
@@ -308,9 +308,9 @@ def patch_content(
     section: ResumeSection = Query(...),
     merge_custom: bool = Query(default=False, description="Merge supplied top-level custom keys into the stored object"),
     payload: dict | list | str | None = Body(...),
-    base_updated_at: Optional[datetime] = Query(
-        default=None, description="updated_at the editor loaded; a newer saved version returns 409"
-    ),
+    base_updated_at: Annotated[Optional[datetime], Query(
+        description="updated_at the editor loaded; a newer saved version returns 409"
+    )] = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
