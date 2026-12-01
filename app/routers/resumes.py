@@ -1,7 +1,10 @@
+import random
+import time
 from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status, Body
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -28,6 +31,32 @@ def _default_content() -> dict:
     return ResumeContent().model_dump()
 
 
+CREATE_ATTEMPTS = 25
+
+
+def _insert_resume(db: Session, user_id: int, **fields) -> Resume:
+    """Insert a resume under the user's next local id, safe against parallel creates."""
+    now = datetime.now(timezone.utc)
+    for attempt in range(CREATE_ATTEMPTS):
+        # Postgres: queue this user's creates behind one row lock. NO KEY UPDATE keeps
+        # inserts that only reference the user (sessions, usage events) unblocked.
+        db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).first()
+        last = db.query(func.coalesce(func.max(Resume.user_resume_id), 0)).filter(Resume.user_id == user_id).scalar() or 0
+        instance = Resume(user_id=user_id, user_resume_id=last + 1, status="draft", created_at=now, updated_at=now, **fields)
+        db.add(instance)
+        try:
+            db.commit()
+        except IntegrityError:
+            # SQLite ignores the lock, so a racing insert can still take the id first.
+            db.rollback()
+            if attempt == CREATE_ATTEMPTS - 1:
+                raise
+            time.sleep(random.uniform(0, 0.02 * (attempt + 1)))
+            continue
+        db.refresh(instance)
+        return instance
+
+
 @router.post("", response_model=ResumeDetail, status_code=status.HTTP_201_CREATED)
 def create_resume(
     payload: ResumeCreate,
@@ -35,21 +64,8 @@ def create_resume(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(Roles.user, Roles.admin)),
 ):
-    now = datetime.now(timezone.utc)
-    next_local_id = (db.query(func.coalesce(func.max(Resume.user_resume_id), 0)).filter(Resume.user_id == user.id).scalar() or 0) + 1
-    instance = Resume(
-        user_id=user.id,
-        user_resume_id=next_local_id,
-        title=payload.title,
-        template_id=payload.template_id,
-        status="draft",
-        content=(payload.content.model_dump() if isinstance(payload.content, ResumeContent) else payload.content) if payload.content else (_default_content() if mode == "scratch" else {}),
-        created_at=now,
-        updated_at=now,
-    )
-    db.add(instance)
-    db.commit()
-    db.refresh(instance)
+    content = payload.content.model_dump() if payload.content else (_default_content() if mode == "scratch" else {})
+    instance = _insert_resume(db, user.id, title=payload.title, template_id=payload.template_id, content=content)
     return ResumeDetail(
         id=instance.user_resume_id,
         title=instance.title,
@@ -88,22 +104,7 @@ def create_resume_from_upload(
     content_to_store = parse_resume_upload(file, request)
 
     resume_title = title or (file.filename.rsplit(".", 1)[0] if "." in file.filename else file.filename)
-    now = datetime.now(timezone.utc)
-    next_local_id = (db.query(func.coalesce(func.max(Resume.user_resume_id), 0)).filter(Resume.user_id == user_id).scalar() or 0) + 1
-    instance = Resume(
-        user_id=user_id,
-        user_resume_id=next_local_id,
-        title=resume_title,
-        template_id=template_id,
-        status="draft",
-        content=content_to_store,
-        created_at=now,
-        updated_at=now,
-    )
-    db.add(instance)
-    db.flush()
-    db.commit()
-    db.refresh(instance)
+    instance = _insert_resume(db, user_id, title=resume_title, template_id=template_id, content=content_to_store)
     return ResumeDetail(
         id=instance.user_resume_id,
         title=instance.title,
@@ -233,21 +234,7 @@ def build_resume_from_upload(
 @router.post("/{resume_id}/duplicate", response_model=ResumeDetail, status_code=status.HTTP_201_CREATED)
 def duplicate_resume(resume_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     r = _get_owned_resume(db, user.id, resume_id)
-    now = datetime.now(timezone.utc)
-    next_local_id = (db.query(func.coalesce(func.max(Resume.user_resume_id), 0)).filter(Resume.user_id == user.id).scalar() or 0) + 1
-    clone = Resume(
-        user_id=user.id,
-        user_resume_id=next_local_id,
-        title=f"{r.title} (Copy)",
-        template_id=r.template_id,
-        status="draft",
-        content=r.content,
-        created_at=now,
-        updated_at=now,
-    )
-    db.add(clone)
-    db.commit()
-    db.refresh(clone)
+    clone = _insert_resume(db, user.id, title=f"{r.title} (Copy)", template_id=r.template_id, content=r.content)
     return ResumeDetail(
         id=clone.user_resume_id,
         title=clone.title,
