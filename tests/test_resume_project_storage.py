@@ -6,16 +6,16 @@ from app.utils.resume_ai_adapter import ai_optimized_resume_to_backend_content
 
 
 def test_builder_custom_merge_keeps_other_keys_and_can_clear_projects(monkeypatch):
-    resume = SimpleNamespace(content={"custom": {
+    resume = SimpleNamespace(updated_at=None, content={"custom": {
         "projects": [{"title": "Existing project"}],
         "sections": [{"title": "Existing project"}],
         "social_urls": {"github": ["https://github.com/example"]},
     }})
-    monkeypatch.setattr(resumes, "_get_owned_resume", lambda *_: resume)
-    db = SimpleNamespace(add=lambda _resume: None, commit=lambda: None)
+    monkeypatch.setattr(resumes, "_get_owned_resume", lambda *_, **__: resume)
+    db = SimpleNamespace(add=lambda _resume: None, commit=lambda: None, refresh=lambda _resume: None)
     response = resumes.patch_content(
         resume_id=5, section=ResumeSection.custom, merge_custom=True,
-        payload={"projects": [], "sections": []}, db=db, user=SimpleNamespace(id=1),
+        payload={"projects": [], "sections": []}, base_updated_at=None, db=db, user=SimpleNamespace(id=1),
     )
     assert response["content"] == {
         "projects": [], "sections": [], "social_urls": {"github": ["https://github.com/example"]},
