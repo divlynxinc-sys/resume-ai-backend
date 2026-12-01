@@ -145,6 +145,19 @@ def _get_owned_resume(db: Session, user_id: int, resume_id: int, *, lock: bool =
     return r
 
 
+def _get_current_resume(db: Session, user_id: int, resume_id: int, base_updated_at: Optional[datetime]) -> Resume:
+    """The owned resume, or 409 if it changed since `base_updated_at`."""
+    # Row lock so two saves based on the same version cannot both pass the check.
+    r = _get_owned_resume(db, user_id, resume_id, lock=base_updated_at is not None)
+    if base_updated_at is not None and _as_utc(base_updated_at) != _as_utc(r.updated_at):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={
+            "code": "resume_conflict",
+            "message": "This resume was changed somewhere else. Reload it before saving.",
+            "updated_at": _as_utc(r.updated_at).isoformat(),
+        })
+    return r
+
+
 @router.get("/{resume_id}", response_model=ResumeDetail)
 def get_resume(resume_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     r = _get_owned_resume(db, user.id, resume_id)
@@ -160,8 +173,14 @@ def get_resume(resume_id: int, db: Session = Depends(get_db), user: User = Depen
 
 
 @router.patch("/{resume_id}", response_model=ResumeDetail)
-def update_resume(resume_id: int, payload: ResumeUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    r = _get_owned_resume(db, user.id, resume_id)
+def update_resume(
+    resume_id: int,
+    payload: ResumeUpdate,
+    base_updated_at: Optional[datetime] = Query(default=None, description="As on the content PATCH"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    r = _get_current_resume(db, user.id, resume_id, base_updated_at)
     if payload.title is not None:
         r.title = payload.title
     if payload.template_id is not None:
@@ -295,14 +314,7 @@ def patch_content(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    # Row lock so two saves based on the same version cannot both pass the check.
-    r = _get_owned_resume(db, user.id, resume_id, lock=base_updated_at is not None)
-    if base_updated_at is not None and _as_utc(base_updated_at) != _as_utc(r.updated_at):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={
-            "code": "resume_conflict",
-            "message": "This resume was changed somewhere else. Reload it before saving.",
-            "updated_at": _as_utc(r.updated_at).isoformat(),
-        })
+    r = _get_current_resume(db, user.id, resume_id, base_updated_at)
     content = dict(r.content or {})
     if payload is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No content provided")

@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.routers import resumes
-from app.schemas.resume_schema import ResumeSection
+from app.schemas.resume_schema import ResumeSection, ResumeUpdate
 
 LOADED = datetime(2026, 12, 1, 10, 0, 0, 123456, tzinfo=timezone.utc)
 
@@ -40,3 +40,13 @@ def test_a_naive_database_timestamp_still_matches(monkeypatch):
 
 def test_clients_that_send_no_version_keep_the_old_behaviour(monkeypatch):
     assert _save(monkeypatch, LOADED, None)[0].content["summary"] == "mine"
+
+
+def test_a_stale_rename_is_rejected_too(monkeypatch):
+    resume = SimpleNamespace(title="Old", updated_at=LOADED + timedelta(seconds=1))
+    monkeypatch.setattr(resumes, "_get_owned_resume", lambda *a, **k: resume)
+    with pytest.raises(HTTPException) as error:
+        resumes.update_resume(1, ResumeUpdate(title="New"), base_updated_at=LOADED,
+                              db=SimpleNamespace(), user=SimpleNamespace(id=1))
+    assert error.value.status_code == 409
+    assert resume.title == "Old"
