@@ -11,7 +11,7 @@ def _update(monkeypatch, content):
         user_resume_id=1, title="T", template_id=None, status="draft", created_at=now, updated_at=now,
         content={"summary": "old", "skills": ["Python"], "custom": {"social_urls": {"github": []}}},
     )
-    monkeypatch.setattr(resumes, "_get_owned_resume", lambda *_: stored)
+    monkeypatch.setattr(resumes, "_get_owned_resume", lambda *_, **__: stored)
     db = SimpleNamespace(add=lambda _: None, commit=lambda: None, refresh=lambda _: None)
     resumes.update_resume(1, ResumeUpdate(content=content), db=db, user=SimpleNamespace(id=1))
     return stored.content
