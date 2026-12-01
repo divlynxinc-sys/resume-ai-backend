@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy.orm import Session
 
 from app.core.config import Roles
-from app.core.security import require_roles
+from app.core.security import oauth2_scheme, require_roles
 from app.database.connection import get_db
 from app.models.user import User
 from app.schemas.user_schema import (
@@ -25,7 +25,7 @@ from app.schemas.user_schema import (
     UserLogin,
     UserPublic,
 )
-from app.utils.auth_sessions import rotate_session, start_session
+from app.utils.auth_sessions import end_session, rotate_session, start_session
 from app.utils.auth_utils import decode_token, hash_password, verify_password
 from app.utils.email_utils import send_otp_email, send_password_changed_email, send_password_reset_email
 from app.utils.turnstile import verify_turnstile
@@ -234,6 +234,24 @@ def refresh_tokens(data: TokenRefresh, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token revoked")
 
     return rotate_session(db, user, payload, data.refresh_token)
+
+
+@router.post("/logout")
+def logout(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+    user=Depends(require_roles(Roles.user, Roles.admin)),
+):
+    """Sign out this session only."""
+    sid = (decode_token(token) or {}).get("sid")
+    if sid:
+        end_session(db, user.id, sid)
+    else:
+        # A token from before sessions existed cannot be revoked on its own.
+        user.token_version = int(user.token_version or 1) + 1
+        db.add(user)
+        db.commit()
+    return {"message": "Logged out"}
 
 
 @router.post("/logout-all")

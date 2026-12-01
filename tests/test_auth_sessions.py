@@ -17,10 +17,10 @@ from app.core.security import get_current_user
 from app.models.auth_session import AuthSession
 from app.models.user import User
 from app.models.user_settings import UserSettings
-from app.routers.auth import refresh_tokens
+from app.routers.auth import logout, refresh_tokens
 from app.schemas.user_schema import TokenRefresh
 from app.utils import auth_sessions
-from app.utils.auth_utils import create_refresh_token
+from app.utils.auth_utils import create_access_token, create_refresh_token
 
 
 @pytest.fixture
@@ -81,6 +81,20 @@ def test_a_pre_session_refresh_token_is_adopted_once(db, user, monkeypatch):
     assert _refresh(db, legacy).access_token
     monkeypatch.setattr(auth_sessions, "REUSE_GRACE", timedelta(seconds=-1))
     _rejected(lambda: _refresh(db, legacy))
+
+
+def test_logout_ends_only_the_current_session(db, user):
+    here, elsewhere = auth_sessions.start_session(db, user), auth_sessions.start_session(db, user)
+    logout(here.access_token, db, user)
+    _rejected(lambda: get_current_user(here.access_token, db))
+    _rejected(lambda: _refresh(db, here.refresh_token))
+    assert get_current_user(elsewhere.access_token, db).id == user.id
+
+
+def test_logout_with_a_pre_session_token_signs_out_everywhere(db, user):
+    pair = auth_sessions.start_session(db, user)
+    logout(create_access_token(subject=str(user.id), token_version=1), db, user)
+    _rejected(lambda: get_current_user(pair.access_token, db))
 
 
 def test_bumping_token_version_still_ends_every_session(db, user):
