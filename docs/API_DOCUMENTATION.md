@@ -169,7 +169,9 @@ For validation errors (422):
 
 **Response (200):** Same structure as Login.
 
-**Errors:** `401` – Invalid or revoked refresh token
+An access/refresh pair belongs to one signed-in session. Store the replacement pair returned by refresh. Parallel requests using the same refresh token within the short grace window converge on the same replacement. Reusing an older token after the grace window revokes only its session. Other devices keep their sessions. The first use of a still-valid refresh token issued before session tracking adopts it into a session.
+
+**Errors:** `401` – Invalid or revoked refresh token or session.
 
 ---
 

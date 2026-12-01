@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Roles
 from app.database.connection import get_db
 from app.models.user import User
+from app.utils.auth_sessions import is_session_active
 from app.utils.auth_utils import decode_token
 
 
@@ -29,6 +30,10 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     if int(user.token_version or 1) != token_version:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired or revoked")
+    # Tokens issued before sessions existed have no sid and expire on their own.
+    sid = payload.get("sid")
+    if sid and not is_session_active(db, user.id, sid):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired or revoked")
     return user
 

@@ -30,6 +30,7 @@ from app.models import juno_prompt as juno_prompt_model  # ensure model is impor
 from app.models import ai_usage as ai_usage_model  # ensure model is imported
 from app.models import interview as interview_model  # ensure model is imported
 from app.models import interview_credit as interview_credit_model  # ensure model is imported
+from app.models import auth_session as auth_session_model  # ensure model is imported
 
 target_metadata = Base.metadata
 
