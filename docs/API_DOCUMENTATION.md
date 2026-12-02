@@ -993,7 +993,9 @@ Both list all endpoints and allow testing.
    `resend_available_at`, and `server_now` as UTC timestamps. Apply both
    timestamps independently. A resend uses the same endpoint and a fresh
    Turnstile result. Rate-limit and delivery errors can include `retry_at`,
-   `server_now` and `Retry-After`.
+   `server_now` and `Retry-After`. The reply is the same when the address already
+   has an account; that address receives a "you already have an account" email
+   instead of a code, so no code will verify.
 2. Send POST `/auth/signup/verify-otp` with `email`, the returned `challenge_id`
    and the code from the user's email. A successful result includes a
    single-use `signup_token` and `signup_expires_at`.

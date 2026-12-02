@@ -99,6 +99,22 @@ def send_signup_otp_email(to_email: str, code: str, expiry_minutes: int, deliver
     html = html.replace("{{EXPIRY_MINUTES}}", str(expiry_minutes))
     subject = "Verify your email - Jobsynk AI"
     text = f"Your verification code is: {code}\nThis code expires in {expiry_minutes} minutes."
+    return _deliver_signup_email(to_email, subject, html, text, delivery_id)
+
+
+def send_signup_existing_account_email(to_email: str, login_url: str, reset_url: str, delivery_id: str) -> bool:
+    """Sent instead of a code when someone starts signup with an address that already has an account."""
+    html = _load_template("signup_existing_account.html").replace("{{LOGIN_URL}}", login_url).replace("{{RESET_URL}}", reset_url)
+    text = (
+        "Someone, probably you, tried to sign up with this email address, but it already has a Jobsynk AI account.\n"
+        f"Sign in: {login_url}\nForgot your password: {reset_url}\n"
+        "If this was not you, you can ignore this email."
+    )
+    return _deliver_signup_email(to_email, "You already have a Jobsynk AI account", html, text, delivery_id)
+
+
+def _deliver_signup_email(to_email: str, subject: str, html: str, text: str, delivery_id: str) -> bool:
+    """Both signup mails take this one path, so the two cases cost the same time and fail the same way."""
     api_key = os.getenv("RESEND_API_KEY")
     if api_key:
         try:
