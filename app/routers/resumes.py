@@ -15,6 +15,8 @@ from app.database.connection import get_db
 from app.models.resume import Resume
 from app.models.user import User
 from app.models.ats_score import ResumeATSScore
+from app.models.template import Template
+from app.schemas.resume_limits import TITLE_MAX, section_error
 from app.schemas.resume_schema import ResumeCreate, ResumeDetail, ResumeItem, ResumeUpdate, ResumeSection, ResumeContent
 from app.schemas.ats_schema import ATSScorePayload, ATSScoreResponse
 from app.utils.resume_upload import parse_resume_upload
@@ -32,6 +34,11 @@ def _default_content() -> dict:
 
 
 CREATE_ATTEMPTS = 25
+
+
+def _require_template(db: Session, template_id: int | None) -> None:
+    if template_id is not None and db.query(Template.id).filter(Template.id == template_id).first() is None:
+        raise HTTPException(status_code=422, detail="template_id: no such template")
 
 
 def _insert_resume(db: Session, user_id: int, **fields) -> Resume:
@@ -64,6 +71,7 @@ def create_resume(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(Roles.user, Roles.admin)),
 ):
+    _require_template(db, payload.template_id)
     content = payload.content.model_dump() if payload.content else (_default_content() if mode == "scratch" else {})
     instance = _insert_resume(db, user.id, title=payload.title, template_id=payload.template_id, content=content)
     return ResumeDetail(
@@ -100,10 +108,12 @@ def create_resume_from_upload(
 ):
     """Upload PDF/DOCX resume, parse it, and create a new resume with extracted data in all sections."""
     user_id = user.id
+    _require_template(db, template_id)
     db.rollback()
     content_to_store = parse_resume_upload(file, request)
 
     resume_title = title or (file.filename.rsplit(".", 1)[0] if "." in file.filename else file.filename)
+    resume_title = resume_title.strip()[:TITLE_MAX] or "Uploaded Resume"
     instance = _insert_resume(db, user_id, title=resume_title, template_id=template_id, content=content_to_store)
     return ResumeDetail(
         id=instance.user_resume_id,
@@ -159,6 +169,7 @@ def get_resume(resume_id: int, db: Session = Depends(get_db), user: User = Depen
 @router.patch("/{resume_id}", response_model=ResumeDetail)
 def update_resume(resume_id: int, payload: ResumeUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     r = _get_owned_resume(db, user.id, resume_id)
+    _require_template(db, payload.template_id)
     if payload.title is not None:
         r.title = payload.title
     if payload.template_id is not None:
@@ -234,7 +245,8 @@ def build_resume_from_upload(
 @router.post("/{resume_id}/duplicate", response_model=ResumeDetail, status_code=status.HTTP_201_CREATED)
 def duplicate_resume(resume_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     r = _get_owned_resume(db, user.id, resume_id)
-    clone = _insert_resume(db, user.id, title=f"{r.title} (Copy)", template_id=r.template_id, content=r.content)
+    suffix = " (Copy)"
+    clone = _insert_resume(db, user.id, title=r.title[:TITLE_MAX - len(suffix)] + suffix, template_id=r.template_id, content=r.content)
     return ResumeDetail(
         id=clone.user_resume_id,
         title=clone.title,
@@ -314,6 +326,10 @@ def patch_content(
             raise HTTPException(status_code=400, detail="custom must be an object")
         existing = content.get(section.value)
         payload = {**existing, **payload} if isinstance(existing, dict) else payload
+
+    error = section_error(section.value, payload)
+    if error:
+        raise HTTPException(status_code=422, detail=error)
 
     content[section.value] = payload
     r.content = content
