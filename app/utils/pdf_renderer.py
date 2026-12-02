@@ -37,6 +37,10 @@ except Exception as exc:  # pragma: no cover
 # request, serialized by a lock to bound memory under concurrency.
 _RENDER_LOCK = threading.Lock()
 
+# How long a request will wait for a stuck prior render before giving up and
+# returning an error, instead of queuing behind it indefinitely.
+RENDER_LOCK_TIMEOUT_SECONDS = 25
+
 # Try the bundled Chromium first (what we install in the container via
 # `playwright install chromium`), then fall back to a system browser so local
 # dev works without the ~150MB download.
@@ -90,7 +94,13 @@ def render_html_to_pdf(html: str) -> bytes:
     if len(html.encode("utf-8")) > MAX_HTML_BYTES:
         raise PdfRenderError("Resume HTML is too large to render.")
 
-    with _RENDER_LOCK:
+    # A bounded acquire: if a prior render is stuck (a hung browser process,
+    # for example), new requests fail fast with a clear, retryable error
+    # instead of queuing forever behind it and starving every other user's
+    # export.
+    if not _RENDER_LOCK.acquire(timeout=RENDER_LOCK_TIMEOUT_SECONDS):
+        raise PdfRenderError("The PDF renderer is busy. Please try again in a moment.")
+    try:
         with sync_playwright() as pw:
             browser = _launch(pw)
             try:
@@ -127,3 +137,5 @@ def render_html_to_pdf(html: str) -> bytes:
                 return pdf_bytes
             finally:
                 browser.close()
+    finally:
+        _RENDER_LOCK.release()
