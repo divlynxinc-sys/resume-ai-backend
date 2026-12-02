@@ -58,6 +58,10 @@ def _fmt_date(value: Optional[str]) -> str:
 
 
 def _date_range(start: Optional[str], end: Optional[str]) -> str:
+    """Empty dates are left out. Only a role with a start and no end is "Present"."""
+    start, end = (start or "").strip(), (end or "").strip()
+    if not start:
+        return _fmt_date(end) if end else ""
     return f"{_fmt_date(start)} - {_fmt_date(end)}"
 
 
@@ -187,15 +191,15 @@ def build_resume_docx(data: dict) -> bytes:
             role_run.bold = True
             role_run.font.size = Pt(10.5)
 
-            meta_p = doc.add_paragraph()
-            company = exp.get("company") or ""
-            loc = exp.get("location")
-            date_txt = _date_range(exp.get("startDate"), exp.get("endDate"))
-            if loc:
-                date_txt = f"{date_txt}, {loc}"
-            cr = meta_p.add_run(company)
-            cr.bold = True
-            meta_p.add_run("    " + date_txt).italic = True
+            company = (exp.get("company") or "").strip()
+            when_where = ", ".join(
+                x for x in (_date_range(exp.get("startDate"), exp.get("endDate")), (exp.get("location") or "").strip()) if x
+            )
+            if company or when_where:
+                meta_p = doc.add_paragraph()
+                meta_p.add_run(company).bold = True
+                if when_where:
+                    meta_p.add_run(("    " if company else "") + when_where).italic = True
 
             for b in exp.get("bullets") or []:
                 doc.add_paragraph(str(b), style="List Bullet")
