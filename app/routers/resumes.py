@@ -15,7 +15,7 @@ from app.models.ats_score import ResumeATSScore
 from app.schemas.resume_schema import ResumeCreate, ResumeDetail, ResumeItem, ResumeUpdate, ResumeSection, ResumeContent
 from app.schemas.ats_schema import ATSScorePayload, ATSScoreResponse
 from app.utils.resume_upload import parse_resume_upload
-from app.utils.ai_client import get_ai_base_url, post_json
+from app.utils.ai_client import ai_gateway_error, get_ai_base_url, post_json
 from app.utils.resume_ai_adapter import (
     ai_optimized_resume_to_backend_content,
     backend_content_to_ai_request,
@@ -380,7 +380,7 @@ def optimize_resume_with_ai(
     try:
         ai_response = post_json(ai_url, ai_request)
     except RuntimeError as e:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+        raise ai_gateway_error(e)
 
     ai_resume = ai_response.get("resume")
     if not isinstance(ai_resume, dict) or not ai_response.get("ats_final_result"):

@@ -53,6 +53,10 @@ def update_preferences(
     """Update user preferences."""
     settings = _get_or_create_settings(db, user.id)
     data = payload.model_dump(exclude_unset=True)
+    # Every preference column is NOT NULL: leaving a field out keeps it, null is a client error.
+    nulls = sorted(k for k, v in data.items() if v is None)
+    if nulls:
+        raise HTTPException(status_code=422, detail=f"{', '.join(nulls)}: cannot be null")
     for k, v in data.items():
         setattr(settings, k, v)
     settings.updated_at = datetime.now(timezone.utc)

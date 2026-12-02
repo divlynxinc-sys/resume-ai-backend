@@ -19,7 +19,7 @@ from app.core.security import require_paid_plan
 from app.database.connection import get_db
 from app.models.resume import Resume
 from app.models.user import User
-from app.utils.ai_client import stream_from_ai_service
+from app.utils.ai_client import ai_gateway_error, stream_from_ai_service
 from app.utils.resume_ai_adapter import backend_content_to_ai_request
 from app.utils.usage_limits import enforce_usage_limit
 
@@ -91,7 +91,7 @@ def generate_hr_email(
     except StopIteration:
         first = b""
     except RuntimeError as e:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+        raise ai_gateway_error(e)
 
     def body_stream():
         if first:
