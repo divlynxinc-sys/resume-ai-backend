@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from urllib.parse import quote
 from typing import Any, Optional
 
@@ -44,19 +45,27 @@ def _xml_safe(value: Any) -> Any:
         return {k: _xml_safe(v) for k, v in value.items()}
     return value
 
+MAX_FILENAME_STEM = 150
+
 
 def _safe_filename(name: Optional[str], default: str, ext: str) -> str:
-    base = (name or default).strip() or default
-    # Strip path separators / control chars; keep it simple and safe.
-    base = "".join(c for c in base if c.isalnum() or c in " ._-()").strip() or default
+    base = (name or default).strip()
+    # Keep letters, combining marks (vowel signs, accents) and digits of any script;
+    # drop path separators, quotes and control characters.
+    base = "".join(c for c in base if unicodedata.category(c)[0] in "LMN" or c in " ._-()").strip()
     if base.lower().endswith(f".{ext}"):
         base = base[: -(len(ext) + 1)]
+    base = base[:MAX_FILENAME_STEM].strip(" .") or default
     return f"{base}.{ext}"
 
 
 def _content_disposition(filename: str) -> str:
-    # RFC 5987 so non-ASCII names survive.
-    return f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(filename)}"
+    # Header values must be latin-1, so filename= carries an ASCII fallback and
+    # filename* (RFC 5987) carries the real name.
+    stem, ext = filename.rsplit(".", 1)
+    ascii_stem = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode()
+    ascii_stem = " ".join(ascii_stem.split()).strip(" .") or "Resume"
+    return f"attachment; filename=\"{ascii_stem}.{ext}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 class PdfExportRequest(BaseModel):
