@@ -97,9 +97,13 @@ def sync_profile_from_resume(
     info = (r.content or {}).get("info")
     if info and isinstance(info, dict):
         if info.get("full_name"):
-            user.name = info["full_name"]
-        if info.get("email"):
-            user.email = str(info["email"]).lower()
+            user.name = str(info["full_name"])[:255]
+        # The login email is intentionally not touched here -- this route
+        # syncs resume contact details, not account credentials. Changing
+        # the sign-in email must go through a verified flow; silently
+        # copying it from an unverified resume field let a user (or an
+        # attacker with the session) lock the real owner out of their own
+        # login, or collide with another account's email and 500.
         if "phone" in info:
             user.phone = info.get("phone") or None
         if "location" in info:
