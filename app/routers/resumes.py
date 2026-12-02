@@ -165,7 +165,9 @@ def update_resume(resume_id: int, payload: ResumeUpdate, db: Session = Depends(g
     if payload.status is not None:
         r.status = payload.status
     if payload.content is not None:
-        r.content = payload.content
+        # Replace only the sections the client sent, so a partial body cannot wipe the others.
+        sent = payload.content.model_dump(include=payload.content.model_fields_set)
+        r.content = {**(r.content or {}), **sent}
     r.updated_at = datetime.now(timezone.utc)
     db.add(r)
     db.commit()
