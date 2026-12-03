@@ -1,3 +1,4 @@
+import logging
 import os
 import smtplib
 from datetime import datetime, timezone
@@ -8,6 +9,7 @@ from typing import Optional
 import httpx
 import resend
 
+logger = logging.getLogger(__name__)
 
 def _load_template(template_name: str) -> str:
     base_dir = Path(__file__).resolve().parent.parent
@@ -72,6 +74,8 @@ def _send_via_smtp(to_email: str, subject: str, html_body: str, plain_text: str,
     except Exception as e:
         if report_error:
             print(f"[email] SMTP send failed for {to_email}: {e}")
+        else:
+            logger.warning("Signup email SMTP delivery failed (%s)", type(e).__name__)
         return False
 
 
@@ -105,16 +109,22 @@ def send_signup_otp_email(to_email: str, code: str, expiry_minutes: int, deliver
                       "to": [to_email], "subject": subject, "html": html, "text": text},
                 timeout=8.0,
             )
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
+            logger.warning("Signup email Resend request failed (%s)", type(exc).__name__)
             return False
         if result.is_success:
             return True
+        logger.warning("Signup email Resend returned HTTP %s", result.status_code)
         if result.status_code in (408, 409) or result.status_code >= 500:
             return False
     try:
-        return _send_via_smtp(to_email, subject, html, text, report_error=False)
+        delivered = _send_via_smtp(to_email, subject, html, text, report_error=False)
     except ValueError:
+        logger.error("Signup email SMTP configuration is invalid")
         return False
+    if not delivered:
+        logger.error("Signup email delivery unavailable after checking configured providers")
+    return delivered
 
 
 def send_password_reset_email(to_email: str, reset_link: str) -> None:

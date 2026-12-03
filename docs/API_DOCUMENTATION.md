@@ -103,27 +103,33 @@ For validation errors (422):
 
 ### 4.1 Signup
 
-**Endpoint:** `POST /auth/signup`  
-**Auth:** Not required
+These three endpoints are public. Use the same email for all three requests.
+
+1. `POST /auth/signup/send-otp` accepts `email` and a `turnstile_token` for the signup action. The response includes `challenge_id`, `expires_at`, `resend_available_at`, and `server_now`. Use the newest challenge after asking for a resend. A send limit returns `429`. A mail delivery failure returns `503`.
+2. `POST /auth/signup/verify-otp` accepts `email`, `challenge_id`, and `otp_code` as a six-digit string. A successful response includes `signup_token`, `signup_expires_at`, and `server_now`. Invalid or expired codes return `400`. Reaching the code attempt limit returns `429`; request a new code after the send cooldown.
+3. `POST /auth/signup` consumes the one-time `signup_token` for that email and returns session tokens.
 
 **Request Body:**
 ```json
 {
   "name": "Alex Doe",
   "email": "alex@example.com",
-  "password": "SecurePass123!"
+  "password": "example-unique-passphrase",
+  "signup_token": "<token from verify-otp>"
 }
 ```
 
 **Response (200):**
 ```json
 {
-  "message": "User registered successfully",
-  "user_id": 1
+  "access_token": "<access token>",
+  "refresh_token": "<refresh token>",
+  "token_type": "bearer",
+  "is_new_user": false
 }
 ```
 
-**Errors:** `400` – Email already registered
+An expired, reused, or different-email signup token returns `400`. Use a fresh verification before trying again.
 
 ---
 
