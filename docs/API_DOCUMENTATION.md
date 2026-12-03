@@ -175,7 +175,14 @@ An access/refresh pair belongs to one signed-in session. Store the replacement p
 
 ---
 
-### 4.4 Logout All Sessions
+### 4.4 Log Out This Session
+
+**Endpoint:** `POST /auth/logout`  
+**Auth:** Required
+
+This revokes the current session and returns `{"message":"Logged out"}`. A legacy access token that predates session IDs uses the all-session sign-out fallback because the token cannot be revoked on its own.
+
+### 4.5 Logout All Sessions
 
 **Endpoint:** `POST /auth/logout-all`  
 **Auth:** Required
