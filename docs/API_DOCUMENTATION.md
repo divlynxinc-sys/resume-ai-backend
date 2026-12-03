@@ -692,11 +692,13 @@ const response = await fetch(`${baseUrl}/resumes/from-upload`, {
 **Endpoint:** `POST /pricing/plans/{plan_id}/choose`  
 **Auth:** Required
 
+Selects a free plan. Paid plans require Polar checkout. Returns `400` for a paid target plan, an active subscription, or a canceled paid subscription that is still reserved for free reactivation. After the reservation expires, the user can select the free plan.
+
 **Response (200):**
 ```json
 {
-  "message": "Plan 'Starter' selected",
-  "credits": 50
+  "message": "Plan 'Free' selected",
+  "credits": 5
 }
 ```
 

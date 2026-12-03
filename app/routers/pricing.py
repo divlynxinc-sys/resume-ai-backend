@@ -13,6 +13,7 @@ from app.schemas.pricing_schema import (
     PricingPlanPublic,
     PricingPlanUpdate,
 )
+from app.utils.subscription import can_reactivate_free, has_paid_access
 
 router = APIRouter(prefix="/pricing", tags=["Pricing"])
 
@@ -35,6 +36,21 @@ def choose_plan(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Paid plans require checkout. Use /payments/polar/checkout instead.",
+        )
+    # This route only exists to let a never-subscribed user pick the free
+    # plan. An active paid subscriber calling it for the free plan would
+    # silently downgrade them -- reset credits_remaining, and swap the plan
+    # slug that the usage multiplier and refund window are looked up by --
+    # without going through cancellation or refund logic at all.
+    if has_paid_access(user):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You have an active subscription. Cancel it first to move to the free plan.",
+        )
+    if can_reactivate_free(user):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Your paid plan is still reserved. You can reactivate it until the current period ends.",
         )
     user.plan_id = plan.id
     user.credits_remaining = plan.credits  # Reset to plan credits on choose
