@@ -29,7 +29,12 @@ from app.schemas.user_schema import (
     UserPublic,
 )
 from app.utils.auth_utils import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
-from app.utils.email_utils import send_password_changed_email, send_password_reset_email, send_signup_otp_email
+from app.utils.email_utils import (
+    send_password_changed_email,
+    send_password_reset_email,
+    send_signup_existing_account_email,
+    send_signup_otp_email,
+)
 from app.utils import signup_verification
 from app.utils.turnstile import verify_turnstile
 
@@ -56,15 +61,21 @@ def signup_send_otp(payload: SignupOtpSend, request: Request, db: Session = Depe
         expected_actions={"signup"},
     )
     email = payload.email.lower()
-    existing = db.query(User.id).filter(User.email == email).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Email already registered")
+    # A registered address must look exactly like a new one: same limits, same
+    # delivery, same reply. Only the mailbox owner learns the difference.
+    registered = db.query(User.id).filter(User.email == email).first() is not None
 
     code = f"{secrets.randbelow(1_000_000):06d}"
     challenge = secrets.token_urlsafe(18)
-    digest = signup_verification.otp_digest(email, challenge, code)
+    # For a registered address store a digest no 6-digit input can match.
+    digest = signup_verification.otp_digest(email, challenge, secrets.token_hex(16) if registered else code)
     retry_at = signup_verification.reserve_send(db, email, challenge, signup_verification.utc_now())
-    if not send_signup_otp_email(email, code, signup_verification.CODE_MINUTES, challenge):
+    if registered:
+        frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+        sent = send_signup_existing_account_email(email, f"{frontend_url}/login", f"{frontend_url}/forgot-password", challenge)
+    else:
+        sent = send_signup_otp_email(email, code, signup_verification.CODE_MINUTES, challenge)
+    if not sent:
         raise signup_verification.signup_error(
             503, "signup_email_unavailable", "Could not send a verification code. Please try again.",
             signup_verification.utc_now(), retry_at,
