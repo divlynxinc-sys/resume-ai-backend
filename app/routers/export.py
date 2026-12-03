@@ -100,7 +100,7 @@ def export_docx(payload: DocxExportRequest, user: User = Depends(get_current_use
         docx_bytes = build_resume_docx(_xml_safe(payload.content))
     except (AttributeError, TypeError, KeyError, IndexError, ValueError):
         # What the builder raises when a field has the wrong shape.
-        logger.warning("DOCX export refused malformed content", exc_info=True)
+        logger.exception("DOCX builder could not process the resume content")
         raise HTTPException(status_code=422, detail="The resume content is not in the expected format.")
     except Exception:  # noqa: BLE001
         logger.exception("DOCX build failed")

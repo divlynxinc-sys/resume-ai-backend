@@ -1,6 +1,7 @@
 import importlib
 import io
 import pkgutil
+from types import SimpleNamespace
 
 import pytest
 from docx import Document
@@ -11,7 +12,7 @@ import app.models
 for _m in pkgutil.iter_modules(app.models.__path__):
     importlib.import_module(f"app.models.{_m.name}")
 
-from app.routers import export, settings
+from app.routers import export, interviews, settings
 from app.schemas.settings_schema import UserSettingsUpdate
 from app.utils import ai_client
 from app.utils.pdf_renderer import MAX_HTML_BYTES, PdfRenderError
@@ -84,6 +85,20 @@ def test_null_preference_is_422(monkeypatch, field):
 def test_ai_failures_do_not_leak_the_upstream_body(caplog):
     error = ai_client.ai_gateway_error(RuntimeError(f"AI service HTTPError 500: {SECRET}"))
     assert error.status_code == 502 and SECRET not in error.detail and SECRET in caplog.text
+
+
+def test_interview_token_failure_keeps_configuration_details_in_logs(monkeypatch, caplog):
+    session = SimpleNamespace(id="session", status=interviews.InterviewStatus.in_progress)
+    monkeypatch.setattr(interviews, "_get_owned", lambda *args: session)
+
+    def fail_to_mint(**kwargs):
+        raise RuntimeError(SECRET)
+
+    monkeypatch.setattr(interviews, "mint_interview_token", fail_to_mint)
+    user = SimpleNamespace(id=1, name="Jamie")
+    status, detail = _status(lambda: interviews.start_interview(session.id, db=None, user=user))
+    assert status == 503 and "interviews_unavailable" in detail and SECRET not in detail
+    assert SECRET in caplog.text
 
 
 @pytest.mark.parametrize("name", ["cover_letter", "hr_email", "qa_answers", "resumes"])
