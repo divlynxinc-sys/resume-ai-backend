@@ -669,6 +669,13 @@ const response = await fetch(`${baseUrl}/resumes/from-upload`, {
 
 **Query Params:** `active_only` (default true)
 
+For current subscription prices, use public `GET /pricing/catalog`. The returned
+`plans` are the weekly, monthly and three-month plans enabled for sale. The
+`offers` object is keyed by plan slug and includes `percent_off` and
+`ends_at` for an eligible percentage discount verified from the configured
+Polar checkout discount. If Polar is unavailable or the discount cannot be
+advertised from its current configuration, `offers` is empty.
+
 **Response (200):** Array of plans:
 ```json
 {

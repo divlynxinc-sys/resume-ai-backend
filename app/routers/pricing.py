@@ -3,21 +3,24 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.config import Roles
+from app.core.config import Roles, polar_settings
 from app.core.security import require_roles
 from app.database.connection import get_db
 from app.models.pricing_plan import PricingPlan
 from app.models.user import User
 from app.schemas.pricing_schema import (
+    PricingCatalog,
     PricingPlanCreate,
     PricingPlanPublic,
     PricingPlanUpdate,
 )
+from app.utils.polar_client import public_checkout_offers
 
 router = APIRouter(prefix="/pricing", tags=["Pricing"])
 
 
 FREE_PLAN_SLUG = "free"
+LEGACY_PLAN_SLUGS = ("starter", "premium", "pro")
 
 
 @router.post("/plans/{plan_id}/choose")
@@ -51,9 +54,30 @@ def list_plans(
     """Public endpoint - list pricing plans for display on pricing page."""
     query = db.query(PricingPlan)
     if active_only:
-        query = query.filter(PricingPlan.is_active == True)  # noqa: E712
+        query = query.filter(PricingPlan.is_active.is_(True), PricingPlan.slug.not_in(LEGACY_PLAN_SLUGS))
     plans = query.order_by(PricingPlan.display_order, PricingPlan.id).all()
     return [PricingPlanPublic.model_validate(p) for p in plans]
+
+
+@router.get("/catalog", response_model=PricingCatalog)
+def pricing_catalog(db: Session = Depends(get_db)):
+    plans = (
+        db.query(PricingPlan)
+        .filter(
+            PricingPlan.is_active.is_(True),
+            PricingPlan.slug.in_(polar_settings.product_ids),
+            PricingPlan.price > 0,
+        )
+        .order_by(PricingPlan.display_order, PricingPlan.id)
+        .all()
+    )
+    public_plans = [PricingPlanPublic.model_validate(plan) for plan in plans]
+    # The provider lookup can take time. Release the DB connection first.
+    db.rollback()
+    return PricingCatalog(
+        plans=public_plans,
+        offers=public_checkout_offers([plan.slug for plan in public_plans]),
+    )
 
 
 # --- Admin CRUD (customizable pricing) ---
