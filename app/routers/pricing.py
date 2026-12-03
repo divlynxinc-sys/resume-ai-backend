@@ -13,7 +13,7 @@ from app.schemas.pricing_schema import (
     PricingPlanPublic,
     PricingPlanUpdate,
 )
-from app.utils.subscription import has_paid_access
+from app.utils.subscription import can_reactivate_free, has_paid_access
 
 router = APIRouter(prefix="/pricing", tags=["Pricing"])
 
@@ -46,6 +46,11 @@ def choose_plan(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You have an active subscription. Cancel it first to move to the free plan.",
+        )
+    if can_reactivate_free(user):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Your paid plan is still reserved. You can reactivate it until the current period ends.",
         )
     user.plan_id = plan.id
     user.credits_remaining = plan.credits  # Reset to plan credits on choose

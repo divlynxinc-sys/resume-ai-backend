@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import HTTPException
 
 import pytest
@@ -72,3 +74,19 @@ def test_never_subscribed_user_can_still_choose_the_free_plan():
     assert user.credits_remaining == 5
     assert db.committed is True
     assert result["credits"] == 5
+
+
+@pytest.mark.parametrize("days_until_end", [1, -1])
+def test_reserved_subscription_keeps_paid_plan_until_its_period_ends(days_until_end):
+    user = _FakeUser(plan_id=7, subscription_state=SubscriptionState.canceled_reserved)
+    user.subscription_period_end = datetime.now(timezone.utc) + timedelta(days=days_until_end)
+    db = _FakeDb(_FakePlan())
+
+    if days_until_end > 0:
+        with pytest.raises(HTTPException) as exc:
+            pricing_router.choose_plan(plan_id=1, db=db, user=user)
+        assert exc.value.status_code == 400
+        assert (user.plan_id, user.credits_remaining, db.committed) == (7, 999, False)
+    else:
+        pricing_router.choose_plan(plan_id=1, db=db, user=user)
+        assert (user.plan_id, user.credits_remaining, db.committed) == (1, 5, True)
