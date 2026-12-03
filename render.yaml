@@ -35,6 +35,8 @@ services:
         value: "60"
       - key: REFRESH_TOKEN_EXPIRE_MINUTES
         value: "43200"
+      - key: SIGNUP_OTP_HMAC_KEY
+        sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
       - key: TURNSTILE_ALLOWED_HOSTNAMES
