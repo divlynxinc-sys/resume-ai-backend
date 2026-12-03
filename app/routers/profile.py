@@ -25,6 +25,8 @@ def _user_public(user: User) -> UserPublic:
         portfolio_url=user.portfolio_url,
         credits_remaining=int(user.credits_remaining or 0),
         onboarding_completed=user.onboarding_completed,
+        has_password=bool(getattr(user, "password_hash", None)),
+        google_linked=bool(getattr(user, "google_sub", None)),
     )
 
 

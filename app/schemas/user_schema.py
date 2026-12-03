@@ -54,6 +54,9 @@ class UserPublic(BaseModel):
     portfolio_url: str | None = None
     credits_remaining: int = 0
     onboarding_completed: bool = True
+    # How this account can re-authenticate (needed before deleting it).
+    has_password: bool = True
+    google_linked: bool = False
 
 
 class ProfileUpdate(BaseModel):

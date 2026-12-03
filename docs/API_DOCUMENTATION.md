@@ -769,9 +769,12 @@ const response = await fetch(`${baseUrl}/resumes/from-upload`, {
 ### 10.5 Delete Account
 
 **Endpoint:** `DELETE /settings/account`  
-**Auth:** Required
+**Auth:** Required, plus proof of ownership in the body.
 
-**Response:** `204 No Content`
+**Body:** `{"password": "..."}`, or `{"google_credential": "<Google access token issued in the last 10 minutes>"}`
+for an account linked to Google. `GET /profile/me` returns `has_password` and `google_linked`.
+
+**Response:** `204 No Content`. `400` with a message if the proof is missing, wrong or too old.
 
 ---
 

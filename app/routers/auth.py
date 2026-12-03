@@ -164,6 +164,26 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
     return TokenPair(access_token=access_token, refresh_token=refresh_token, token_type="bearer")
 
 
+def google_token_info(credential: str) -> dict:
+    """Google's description of an access token, or 401 unless it was issued to this app."""
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
+    try:
+        info_resp = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"access_token": credential},
+            timeout=10.0,
+        )
+        if info_resp.status_code != 200:
+            raise ValueError("Invalid token")
+        tokeninfo = info_resp.json()
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
+    if GOOGLE_CLIENT_ID not in (tokeninfo.get("aud"), tokeninfo.get("azp")):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
+    return tokeninfo
+
+
 @router.post("/google", response_model=TokenPair)
 def google_auth(payload: GoogleAuthRequest, request: Request, db: Session = Depends(get_db)):
     """
@@ -185,21 +205,7 @@ def google_auth(payload: GoogleAuthRequest, request: Request, db: Session = Depe
     # other Google-integrated app can't be replayed here to sign in as that
     # Google user. Fail closed if we don't have a client ID configured to
     # check against, rather than silently skipping the check.
-    if not GOOGLE_CLIENT_ID:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
-    try:
-        info_resp = httpx.get(
-            "https://oauth2.googleapis.com/tokeninfo",
-            params={"access_token": payload.credential},
-            timeout=10.0,
-        )
-        if info_resp.status_code != 200:
-            raise ValueError("Invalid token")
-        tokeninfo = info_resp.json()
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
-    if GOOGLE_CLIENT_ID not in (tokeninfo.get("aud"), tokeninfo.get("azp")):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
+    google_token_info(payload.credential)
 
     try:
         resp = httpx.get(

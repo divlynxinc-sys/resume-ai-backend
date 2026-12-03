@@ -1,6 +1,8 @@
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.schemas.user_schema import CURRENT_PASSWORD_MAX_LENGTH
 
 
 class UserSettingsResponse(BaseModel):
@@ -20,6 +22,12 @@ class UserSettingsUpdate(BaseModel):
     email_notifications: Optional[bool] = None
     in_app_notifications: Optional[bool] = None
     two_factor_enabled: Optional[bool] = None
+
+
+class DeleteAccountRequest(BaseModel):
+    """Proof that the person deleting the account is its owner, not just a holder of its token."""
+    password: Optional[str] = Field(default=None, max_length=CURRENT_PASSWORD_MAX_LENGTH)
+    google_credential: Optional[str] = Field(default=None, max_length=4096)
 
 
 class AccountSummary(BaseModel):

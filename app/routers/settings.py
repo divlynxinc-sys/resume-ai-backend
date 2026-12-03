@@ -1,6 +1,6 @@
 import json
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -13,7 +13,9 @@ from app.models.pricing_plan import PricingPlan
 from app.models.resume import Resume
 from app.models.user import User
 from app.models.user_settings import UserSettings
-from app.schemas.settings_schema import AccountSummary, UserSettingsResponse, UserSettingsUpdate
+from app.routers.auth import google_token_info
+from app.schemas.settings_schema import AccountSummary, DeleteAccountRequest, UserSettingsResponse, UserSettingsUpdate
+from app.utils.auth_utils import verify_password
 
 router = APIRouter(prefix="/settings", tags=["Settings"])
 
@@ -139,12 +141,45 @@ def export_my_data(
     )
 
 
+# Google access tokens live for an hour. One with more than this left was issued in the
+# last ten minutes, i.e. the owner has just confirmed with Google.
+GOOGLE_FRESH_MIN_SECONDS_LEFT = 3000
+
+
+def _confirm_owner(user: User, proof: DeleteAccountRequest) -> None:
+    """Re-authenticate before an irreversible action. 400, not 401: the session itself is fine."""
+    def refuse(message: str) -> HTTPException:
+        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
+
+    if proof.password and user.password_hash:
+        if verify_password(proof.password, user.password_hash):
+            return
+        raise refuse("The password is incorrect.")
+    if proof.google_credential and user.google_sub:
+        try:
+            info = google_token_info(proof.google_credential)
+        except HTTPException:
+            raise refuse("Google could not confirm your identity. Please try again.")
+        if info.get("sub") != user.google_sub:
+            raise refuse("Confirm with the Google account linked to this profile.")
+        if int(info.get("expires_in") or 0) < GOOGLE_FRESH_MIN_SECONDS_LEFT:
+            raise refuse("That Google confirmation is too old. Please confirm again.")
+        return
+    if user.password_hash:
+        raise refuse("Enter your password to delete the account.")
+    if user.google_sub:
+        raise refuse("Confirm with Google to delete the account.")
+    raise refuse("Set a password with 'Forgot password' first, then delete the account.")
+
+
 @router.delete("/account", status_code=status.HTTP_204_NO_CONTENT)
 def delete_my_account(
+    proof: Optional[DeleteAccountRequest] = None,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(Roles.user, Roles.admin)),
 ):
     """Soft delete account - revokes tokens, frees the email (and Google sub) for reuse, and marks user as deleted."""
+    _confirm_owner(user, proof or DeleteAccountRequest())
     timestamp = int(datetime.now(timezone.utc).timestamp())
     user.email = f"deleted+{user.id}+{timestamp}@deleted.invalid"
     # google_sub is also UNIQUE -- a Google user re-signing in after deleting
