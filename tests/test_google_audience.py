@@ -24,6 +24,9 @@ class _FakeQuery:
     def first(self):
         return self._result
 
+    def delete(self, *, synchronize_session):
+        return 0
+
 
 class _FakeDb:
     def query(self, *a, **k):
