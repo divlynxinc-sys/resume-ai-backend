@@ -1,10 +1,12 @@
+from types import SimpleNamespace
+
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.routers import resumes
 from app.schemas.resume_limits import LONG_TEXT_MAX, section_error
-from app.schemas.resume_schema import ResumeContent, ResumeCreate, ResumeUpdate
+from app.schemas.resume_schema import ResumeContent, ResumeCreate, ResumeSection, ResumeUpdate
 from app.schemas.settings_schema import UserSettingsUpdate
 from app.schemas.user_schema import ProfileUpdate, UserCreate
 
@@ -37,6 +39,25 @@ def test_whole_builder_content_and_defaults_are_accepted():
 
 def test_unknown_keys_and_nulls_are_tolerated():
     assert section_error("experience", [{"role": None, "extra": {"a": 1}}]) is None
+
+
+def test_legacy_oversized_section_is_preserved_until_edited(monkeypatch):
+    long_summary = "s" * (LONG_TEXT_MAX + 1)
+    resume = SimpleNamespace(content={"summary": long_summary, "skills": []})
+    monkeypatch.setattr(resumes, "_get_owned_resume", lambda *args, **kwargs: resume)
+    saved = []
+    db = SimpleNamespace(add=saved.append, commit=lambda: None, refresh=lambda _: None)
+    user = SimpleNamespace(id=1)
+
+    with pytest.raises(HTTPException) as exc:
+        resumes.patch_content(1, ResumeSection.summary, False, long_summary, db=db, user=user)
+    assert exc.value.status_code == 422
+    assert exc.value.detail.startswith("summary:")
+    assert not saved
+
+    result = resumes.patch_content(1, ResumeSection.skills, False, ["Python"], db=db, user=user)
+    assert result["content"] == ["Python"]
+    assert resume.content == {"summary": long_summary, "skills": ["Python"]}
 
 
 @pytest.mark.parametrize("section, value, where", [
