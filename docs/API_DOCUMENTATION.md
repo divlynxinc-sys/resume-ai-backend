@@ -252,7 +252,7 @@ For validation errors (422):
 **Errors:**
 - `400` – "Current password is incorrect"
 - `400` – "New password and confirmation do not match"
-- `400` – "New password must be at least 6 characters"
+- `422` – error type `password_policy` (see Password rules at the end)
 
 ---
 
@@ -996,3 +996,12 @@ response for the login action.
 Successful login returns an access token and a refresh token. Google sign-in
 continues to use `POST /auth/google`. Email verification during signup uses a
 separate signup code.
+
+---
+
+## Password rules
+
+Applies to every new password (`/auth/signup`, `/auth/reset-password`, `/profile/change-password`):
+8 to 128 characters (spaces at the start or end do not count toward the 8), not blank, not one repeated
+character, not on the common-password list. There are no composition rules. A refusal is `422` with
+error type `password_policy` and a message to show the user. Sign-in is not checked.

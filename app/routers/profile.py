@@ -70,8 +70,6 @@ def change_password(
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     if payload.new_password != payload.confirm_password:
         raise HTTPException(status_code=400, detail="New password and confirmation do not match")
-    if len(payload.new_password.strip()) < 6:
-        raise HTTPException(status_code=400, detail="New password must be at least 6 characters")
     user.password_hash = hash_password(payload.new_password)
     user.token_version = int(user.token_version or 1) + 1
     db.add(user)

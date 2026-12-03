@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 from app.schemas.resume_limits import Location, Phone, Url
+from app.utils.password_policy import NewPassword
 
 
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
@@ -11,7 +12,7 @@ DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 class UserCreate(BaseModel):
     name: DisplayName
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    password: NewPassword
 
 
 class SignupOtpSend(BaseModel):
@@ -73,7 +74,7 @@ class ProfileUpdate(BaseModel):
 
 class PasswordChange(BaseModel):
     old_password: str = Field(max_length=CURRENT_PASSWORD_MAX_LENGTH)
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: NewPassword
     confirm_password: str = Field(max_length=128)
 
 
@@ -89,4 +90,4 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str = Field(max_length=256)
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: NewPassword
