@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class UserSettingsResponse(BaseModel):
@@ -16,7 +16,7 @@ class UserSettingsResponse(BaseModel):
 
 class UserSettingsUpdate(BaseModel):
     dark_mode: Optional[bool] = None
-    accent_color: Optional[str] = None
+    accent_color: Optional[str] = Field(default=None, min_length=1, max_length=50)
     email_notifications: Optional[bool] = None
     in_app_notifications: Optional[bool] = None
     two_factor_enabled: Optional[bool] = None

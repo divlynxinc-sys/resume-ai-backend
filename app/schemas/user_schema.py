@@ -1,8 +1,15 @@
-from pydantic import BaseModel, EmailStr, Field
+from typing import Annotated
+
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
+
+from app.schemas.resume_limits import Location, Phone, Url
+
+
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 
 
 class UserCreate(BaseModel):
-    name: str = Field(max_length=255)
+    name: DisplayName
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
 
@@ -57,11 +64,11 @@ class UserPublic(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    name: str | None = None
-    phone: str | None = None
-    location: str | None = None
-    linkedin_url: str | None = None
-    portfolio_url: str | None = None
+    name: DisplayName | None = None
+    phone: Phone | None = None
+    location: Location | None = None
+    linkedin_url: Url | None = None
+    portfolio_url: Url | None = None
 
 
 class PasswordChange(BaseModel):

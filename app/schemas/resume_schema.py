@@ -2,7 +2,9 @@ from datetime import datetime
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, Field, HttpUrl, EmailStr
+from pydantic import BaseModel, Field, HttpUrl, EmailStr, field_validator
+
+from app.schemas.resume_limits import ResumeStatus, Title, check_content
 
 
 class ResumeSection(str, Enum):
@@ -60,16 +62,20 @@ class ResumeContent(BaseModel):
 
 
 class ResumeCreate(BaseModel):
-    title: str
-    template_id: Optional[int] = None
+    title: Title
+    template_id: Optional[int] = Field(default=None, ge=1)
     content: Optional[ResumeContent] = None
+
+    _limits = field_validator("content")(check_content)
 
 
 class ResumeUpdate(BaseModel):
-    title: Optional[str] = None
-    template_id: Optional[int] = None
-    status: Optional[str] = None
+    title: Optional[Title] = None
+    template_id: Optional[int] = Field(default=None, ge=1)
+    status: Optional[ResumeStatus] = None
     content: Optional[ResumeContent] = None
+
+    _limits = field_validator("content")(check_content)
 
 
 class ResumeItem(BaseModel):
