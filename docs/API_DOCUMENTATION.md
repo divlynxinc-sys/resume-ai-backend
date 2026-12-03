@@ -249,7 +249,7 @@ An access/refresh pair belongs to one signed-in session. Store the replacement p
 }
 ```
 
-**Response (200):** Same shape as Get Current User.
+**Response (200):** A new access and refresh token pair, in the Login response shape. Older tokens are revoked. Replace both stored tokens with the response to keep this device signed in.
 
 **Errors:**
 - `400` – "Current password is incorrect"
@@ -929,7 +929,7 @@ interface ResumeContent {
 
 1. Collect `old_password`, `new_password`, `confirm_password`.
 2. `POST /profile/change-password`.
-3. On 200, optionally re-login or refresh tokens.
+3. On 200, replace the stored access and refresh tokens with the returned pair.
 4. On 400, show `detail` message.
 
 ---
