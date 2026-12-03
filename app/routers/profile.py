@@ -6,7 +6,8 @@ from app.core.security import get_current_user, require_roles
 from app.database.connection import get_db
 from app.models.resume import Resume
 from app.models.user import User
-from app.schemas.user_schema import PasswordChange, ProfileUpdate, UserPublic
+from app.schemas.user_schema import PasswordChange, ProfileUpdate, TokenPair, UserPublic
+from app.utils.auth_sessions import start_session
 from app.utils.auth_utils import hash_password, verify_password
 
 
@@ -59,7 +60,7 @@ def update_me(payload: ProfileUpdate, db: Session = Depends(get_db), user: User 
     return _user_public(user)
 
 
-@router.post("/change-password", response_model=UserPublic)
+@router.post("/change-password", response_model=TokenPair)
 def change_password(
     payload: PasswordChange,
     db: Session = Depends(get_db),
@@ -77,7 +78,8 @@ def change_password(
     db.add(user)
     db.commit()
     db.refresh(user)
-    return _user_public(user)
+    # Every older token is now dead, so hand this device a fresh session.
+    return start_session(db, user)
 
 
 @router.post("/sync-from-resume/{resume_id}", response_model=UserPublic)
