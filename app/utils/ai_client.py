@@ -7,10 +7,22 @@ We intentionally use the stdlib (`urllib`) to avoid adding extra dependencies.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import urllib.error
 import urllib.request
 from typing import Any, Dict, Generator, Optional
+
+from fastapi import HTTPException
+
+
+logger = logging.getLogger(__name__)
+
+
+def ai_gateway_error(exc: Exception) -> HTTPException:
+    """502 for a failed AI call. The upstream detail is logged, never sent to the client."""
+    logger.error("AI service call failed: %s", exc)
+    return HTTPException(status_code=502, detail="The AI service is unavailable right now. Please try again.")
 
 
 def _get_env(name: str, default: str) -> str:

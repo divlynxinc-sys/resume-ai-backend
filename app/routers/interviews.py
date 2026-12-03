@@ -16,6 +16,7 @@ Access is prepaid credits, not a subscription — see app.utils.interview_credit
 from __future__ import annotations
 
 import hmac
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response, status
@@ -51,6 +52,7 @@ from app.utils.resume_ai_adapter import backend_content_to_ai_request
 
 router = APIRouter(prefix="/interviews", tags=["AI Interviews"])
 internal_router = APIRouter(prefix="/internal/interviews", tags=["AI Interviews (worker)"])
+logger = logging.getLogger(__name__)
 
 # Upper bound on live interviews a single user can have open at once.
 MAX_OPEN_SESSIONS = 2
@@ -200,8 +202,12 @@ def start_interview(
 
     try:
         token = mint_interview_token(session_id=s.id, user_id=user.id, display_name=user.name or "Candidate")
-    except RuntimeError as e:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail={"code": "interviews_unavailable", "message": str(e)})
+    except RuntimeError:
+        logger.exception("Interview token could not be generated")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "interviews_unavailable", "message": "Live interviews are not available right now."},
+        )
 
     return {
         "session": serialize_session(s),
