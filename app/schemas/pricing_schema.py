@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import List, Optional
 
 from pydantic import BaseModel, Field
@@ -47,3 +48,13 @@ class PricingPlanPublic(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class CheckoutOffer(BaseModel):
+    percent_off: float
+    ends_at: datetime | None
+
+
+class PricingCatalog(BaseModel):
+    plans: list[PricingPlanPublic]
+    offers: dict[str, CheckoutOffer]
