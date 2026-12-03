@@ -443,6 +443,8 @@ const response = await fetch(`${baseUrl}/resumes/from-upload`, {
 **Endpoint:** `PATCH /resumes/{resume_id}`  
 **Auth:** Required
 
+For an editor save, include the last server `updated_at` as the optional `base_updated_at` query parameter. Pass the exact string from the server, URL-encoded, including fractional seconds. A stale value returns `409` with `detail.code` set to `resume_conflict`. On success, use the response's `updated_at` for the next save.
+
 **Request Body (all optional):**
 ```json
 {
@@ -491,6 +493,8 @@ const response = await fetch(`${baseUrl}/resumes/from-upload`, {
 **Endpoint:** `PATCH /resumes/{resume_id}/content?section={section}`  
 **Auth:** Required
 
+Use `base_updated_at` with the same rules as Update Resume. The response includes the new version for the next save.
+
 **Request Body:** Varies by section (see below).
 
 **Response (200):**
@@ -498,7 +502,8 @@ const response = await fetch(`${baseUrl}/resumes/from-upload`, {
 {
   "message": "Updated",
   "section": "info",
-  "content": { ... }
+  "content": { ... },
+  "updated_at": "2026-12-01T10:00:00.123456Z"
 }
 ```
 
