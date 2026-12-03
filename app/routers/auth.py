@@ -186,6 +186,28 @@ def google_auth(payload: GoogleAuthRequest, request: Request, db: Session = Depe
         request.client.host if request.client else None,
         expected_actions={"login", "signup"},
     )
+    # userinfo only proves the token is a *valid Google token*, not that it was
+    # issued to JobSynk -- any app's Google access token would pass it. Check
+    # tokeninfo's audience/authorized-party first so a token minted for some
+    # other Google-integrated app can't be replayed here to sign in as that
+    # Google user. Fail closed if we don't have a client ID configured to
+    # check against, rather than silently skipping the check.
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
+    try:
+        info_resp = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"access_token": payload.credential},
+            timeout=10.0,
+        )
+        if info_resp.status_code != 200:
+            raise ValueError("Invalid token")
+        tokeninfo = info_resp.json()
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
+    if GOOGLE_CLIENT_ID not in (tokeninfo.get("aud"), tokeninfo.get("azp")):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Google token")
+
     try:
         resp = httpx.get(
             "https://www.googleapis.com/oauth2/v3/userinfo",
