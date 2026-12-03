@@ -1,7 +1,10 @@
 import importlib
 import pkgutil
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 import app.models
@@ -59,3 +62,20 @@ def test_a_persistent_integrity_error_still_surfaces(monkeypatch):
     monkeypatch.setattr(resumes.time, "sleep", lambda _: None)
     with pytest.raises(IntegrityError):
         resumes._insert_resume(_Db(collisions=10_000), 1, title="T", template_id=None, content={})
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_import_retry_returns_the_original_or_reports_its_deletion(deleted):
+    original = SimpleNamespace(user_resume_id=4, is_deleted=deleted)
+    db = _Db(collisions=0)
+    rows = iter([(1,), original])
+    db.first = lambda: next(rows)
+
+    if deleted:
+        with pytest.raises(HTTPException) as error:
+            resumes._insert_resume(db, 1, import_request_id=uuid4(), title="Retry", content={})
+        assert error.value.status_code == 409
+    else:
+        result = resumes._insert_resume(db, 1, import_request_id=uuid4(), title="Retry", content={})
+        assert result is original
+    assert not hasattr(db, "pending")

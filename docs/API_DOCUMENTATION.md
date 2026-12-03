@@ -363,7 +363,8 @@ Use `?include_review=true` to get `{content, warnings, unassigned, source_text}`
 Both forms are read-only. To save reviewed data, send `content` and a UUID
 `import_request_id` to `POST /resumes?mode=scratch`. Reuse the same ID if
 that confirmation needs to be retried. The API returns the existing saved
-resume for the same account and request ID.
+resume for the same account and request ID, even after editing or duplicating it.
+If that resume was deleted, the API returns `409`. Begin a new import with a new UUID.
 
 The three upload endpoints accept one file up to 10 MB. Upload errors include
 `detail.code` and `detail.message`. A size violation returns 413.
